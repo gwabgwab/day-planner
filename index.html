@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Планировщик дня</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9bb4;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --today: #1e3a5f;
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --today: #dbeafe;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { font-size: 1.6rem; font-weight: 700; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, .btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    button:hover, .btn:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.secondary:hover { background: var(--border); }
+    button.danger { background: var(--danger); }
+    button.danger:hover { background: #b91c1c; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 24px;
+    }
+    @media (max-width: 800px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .calendar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .calendar-header h2 { font-size: 1.2rem; }
+    .weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .day {
+      aspect-ratio: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      position: relative;
+      transition: background 0.15s;
+      border: 1px solid transparent;
+    }
+    .day:hover { background: var(--border); }
+    .day.other-month { color: var(--muted); opacity: 0.5; }
+    .day.today { background: var(--today); border-color: var(--accent); }
+    .day.selected { background: var(--accent); color: white; }
+    .day.has-tasks::after {
+      content: '';
+      width: 5px;
+      height: 5px;
+      background: var(--success);
+      border-radius: 50%;
+      position: absolute;
+      bottom: 6px;
+    }
+    .day.selected.has-tasks::after { background: white; }
+    .day-panel h3 {
+      font-size: 1.1rem;
+      margin-bottom: 4px;
+    }
+    .day-meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+    }
+    .task-form {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .task-form input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .task-form input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .form-row {
+      display: flex;
+      gap: 8px;
+    }
+    .form-row input[type="number"] { width: 100px; }
+    .tasks-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+    .task-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      background: var(--bg);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+    .task-item input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--success);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .task-content { flex: 1; min-width: 0; }
+    .task-text { word-break: break-word; }
+    .task-time {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .task-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .task-actions button {
+      padding: 4px 8px;
+      font-size: 0.75rem;
+    }
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 32px 16px;
+      font-size: 0.95rem;
+    }
+    .stats {
+      display: flex;
+      gap: 16px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    .stats span { color: var(--muted); }
+    .stats strong { color: var(--text); }
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 500px;
+      width: 100%;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .modal h3 { margin-bottom: 12px; }
+    .modal textarea {
+      width: 100%;
+      height: 200px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 0.85rem;
+      resize: vertical;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      justify-content: flex-end;
+    }
+    .grok-hint {
+      margin-top: 20px;
+      padding: 16px;
+      background: var(--bg);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .grok-hint strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📅 Планировщик дня</h1>
+      <div class="header-actions">
+        <button class="secondary" id="themeBtn">🌓 Тема</button>
+        <button class="secondary" id="exportBtn">📤 Экспорт</button>
+        <button class="secondary" id="importBtn">📥 Импорт</button>
+        <button class="secondary" id="clearBtn">🗑 Очистить всё</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- Календарь -->
+      <div class="card">
+        <div class="calendar-header">
+          <button class="secondary" id="prevMonth">←</button>
+          <h2 id="monthTitle"></h2>
+          <button class="secondary" id="nextMonth">→</button>
+        </div>
+        <div class="weekdays">
+          <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+        </div>
+        <div class="days" id="daysGrid"></div>
+      </div>
+
+      <!-- Панель дня -->
+      <div class="card day-panel">
+        <h3 id="selectedDateTitle">Выберите день</h3>
+        <div class="day-meta" id="dayMeta"></div>
+
+        <div class="task-form" id="taskForm" style="display:none">
+          <input type="text" id="taskText" placeholder="Что нужно сделать?" />
+          <div class="form-row">
+            <input type="number" id="taskMinutes" placeholder="Минуты" min="1" value="30" />
+            <button id="addTaskBtn">+ Добавить</button>
+          </div>
+        </div>
+
+        <ul class="tasks-list" id="tasksList"></ul>
+
+        <div class="stats" id="stats" style="display:none">
+          <div><span>Всего:</span> <strong id="totalTime">0 мин</strong></div>
+          <div><span>Осталось:</span> <strong id="leftTime">0 мин</strong></div>
+          <div><span>Выполнено:</span> <strong id="doneCount">0</strong></div>
+        </div>
+
+        <div class="grok-hint">
+          <strong>Как я могу править твой график:</strong><br>
+          1. Нажми «Экспорт» → скопируй JSON<br>
+          2. Пришли его мне в чат и напиши, что изменить<br>
+          3. Я верну обновлённый JSON → вставь через «Импорт»
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка импорта/экспорта -->
+  <div class="modal-overlay" id="modal">
+    <div class="modal">
+      <h3 id="modalTitle">Данные</h3>
+      <textarea id="modalText"></textarea>
+      <div class="modal-actions">
+        <button class="secondary" id="modalClose">Закрыть</button>
+        <button id="modalAction" style="display:none">Применить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'day-planner-v1';
+    let data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    let current = new Date();
+    let selected = null; // YYYY-MM-DD
+
+    const monthNames = [
+      'Январь','Февраль','Март','Апрель','Май','Июнь',
+      'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'
+    ];
+    const weekDays = ['вс','пн','вт','ср','чт','пт','сб'];
+
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      renderCalendar();
+      if (selected) renderDay(selected);
+    }
+
+    function toKey(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatDate(key) {
+      const [y, m, d] = key.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      const weekday = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'][date.getDay()];
+      return `${weekday}, ${d} ${monthNames[m - 1]} ${y}`;
+    }
+
+    function formatMinutes(m) {
+      if (m < 60) return `${m} мин`;
+      const h = Math.floor(m / 60);
+      const min = m % 60;
+      return min ? `${h} ч ${min} мин` : `${h} ч`;
+    }
+
+    function renderCalendar() {
+      const year = current.getFullYear();
+      const month = current.getMonth();
+      document.getElementById('monthTitle').textContent = `${monthNames[month]} ${year}`;
+
+      const first = new Date(year, month, 1);
+      let startDay = first.getDay() - 1; // Пн = 0
+      if (startDay < 0) startDay = 6;
+
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevDays = new Date(year, month, 0).getDate();
+
+      const grid = document.getElementById('daysGrid');
+      grid.innerHTML = '';
+
+      const todayKey = toKey(new Date());
+
+      // Дни предыдущего месяца
+      for (let i = startDay - 1; i >= 0; i--) {
+        const d = prevDays - i;
+        const el = document.createElement('div');
+        el.className = 'day other-month';
+        el.textContent = d;
+        grid.appendChild(el);
+      }
+
+      // Дни текущего месяца
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = new Date(year, month, d);
+        const key = toKey(date);
+        const el = document.createElement('div');
+        el.className = 'day';
+        if (key === todayKey) el.classList.add('today');
+        if (key === selected) el.classList.add('selected');
+        if (data[key] && data[key].length) el.classList.add('has-tasks');
+        el.textContent = d;
+        el.onclick = () => selectDay(key);
+        grid.appendChild(el);
+      }
+
+      // Дни следующего месяца
+      const totalCells = startDay + daysInMonth;
+      const remaining = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
+      for (let i = 1; i <= remaining; i++) {
+        const el = document.createElement('div');
+        el.className = 'day other-month';
+        el.textContent = i;
+        grid.appendChild(el);
+      }
+    }
+
+    function selectDay(key) {
+      selected = key;
+      renderCalendar();
+      renderDay(key);
+    }
+
+    function renderDay(key) {
+      document.getElementById('selectedDateTitle').textContent = formatDate(key);
+      document.getElementById('taskForm').style.display = 'flex';
+      document.getElementById('stats').style.display = 'flex';
+
+      const tasks = data[key] || [];
+      const list = document.getElementById('tasksList');
+      list.innerHTML = '';
+
+      if (!tasks.length) {
+        list.innerHTML = '<div class="empty">Нет задач. Добавь первую!</div>';
+      } else {
+        tasks.forEach((t, idx) => {
+          const li = document.createElement('li');
+          li.className = 'task-item' + (t.done ? ' done' : '');
+          li.innerHTML = `
+            <input type="checkbox" ${t.done ? 'checked' : ''} data-idx="${idx}" />
+            <div class="task-content">
+              <div class="task-text">${escapeHtml(t.text)}</div>
+              <div class="task-time">${formatMinutes(t.minutes)}</div>
+            </div>
+            <div class="task-actions">
+              <button class="secondary" data-edit="${idx}">✎</button>
+              <button class="danger" data-del="${idx}">✕</button>
+            </div>
+          `;
+          list.appendChild(li);
+        });
+      }
+
+      // Статистика
+      const total = tasks.reduce((s, t) => s + t.minutes, 0);
+      const left = tasks.filter(t => !t.done).reduce((s, t) => s + t.minutes, 0);
+      const done = tasks.filter(t => t.done).length;
+      document.getElementById('totalTime').textContent = formatMinutes(total);
+      document.getElementById('leftTime').textContent = formatMinutes(left);
+      document.getElementById('doneCount').textContent = `${done} / ${tasks.length}`;
+      document.getElementById('dayMeta').textContent = tasks.length
+        ? `${tasks.length} задач`
+        : 'Нет задач';
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // События
+    document.getElementById('prevMonth').onclick = () => {
+      current.setMonth(current.getMonth() - 1);
+      renderCalendar();
+    };
+    document.getElementById('nextMonth').onclick = () => {
+      current.setMonth(current.getMonth() + 1);
+      renderCalendar();
+    };
+
+    document.getElementById('addTaskBtn').onclick = () => {
+      const text = document.getElementById('taskText').value.trim();
+      const minutes = parseInt(document.getElementById('taskMinutes').value, 10);
+      if (!text || !minutes || minutes < 1) return alert('Введи задачу и время (минуты)');
+      if (!data[selected]) data[selected] = [];
+      data[selected].push({ text, minutes, done: false, id: Date.now() });
+      document.getElementById('taskText').value = '';
+      document.getElementById('taskMinutes').value = 30;
+      save();
+    };
+
+    document.getElementById('tasksList').onclick = (e) => {
+      const target = e.target;
+      if (target.type === 'checkbox') {
+        const idx = +target.dataset.idx;
+        data[selected][idx].done = target.checked;
+        save();
+      }
+      if (target.dataset.del !== undefined) {
+        const idx = +target.dataset.del;
+        if (confirm('Удалить задачу?')) {
+          data[selected].splice(idx, 1);
+          if (!data[selected].length) delete data[selected];
+          save();
+        }
+      }
+      if (target.dataset.edit !== undefined) {
+        const idx = +target.dataset.edit;
+        const t = data[selected][idx];
+        const newText = prompt('Текст задачи:', t.text);
+        if (newText === null) return;
+        const newMin = prompt('Минуты:', t.minutes);
+        if (newMin === null) return;
+        const minutes = parseInt(newMin, 10);
+        if (!newText.trim() || !minutes || minutes < 1) return alert('Некорректные данные');
+        t.text = newText.trim();
+        t.minutes = minutes;
+        save();
+      }
+    };
+
+    // Тема
+    const themeBtn = document.getElementById('themeBtn');
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('planner-theme', theme);
+    }
+    applyTheme(localStorage.getItem('planner-theme') || 'dark');
+    themeBtn.onclick = () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+    };
+
+    // Экспорт / Импорт
+    const modal = document.getElementById('modal');
+    const modalText = document.getElementById('modalText');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalAction = document.getElementById('modalAction');
+
+    document.getElementById('exportBtn').onclick = () => {
+      modalTitle.textContent = 'Экспорт данных (скопируй и отправь мне)';
+      modalText.value = JSON.stringify(data, null, 2);
+      modalAction.style.display = 'none';
+      modal.classList.add('open');
+      modalText.select();
+    };
+
+    document.getElementById('importBtn').onclick = () => {
+      modalTitle.textContent = 'Импорт данных (вставь JSON от меня)';
+      modalText.value = '';
+      modalAction.style.display = 'inline-block';
+      modalAction.textContent = 'Применить';
+      modal.classList.add('open');
+    };
+
+    document.getElementById('modalClose').onclick = () => modal.classList.remove('open');
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
+
+    modalAction.onclick = () => {
+      try {
+        const parsed = JSON.parse(modalText.value);
+        if (typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+        data = parsed;
+        save();
+        modal.classList.remove('open');
+        alert('Данные успешно импортированы!');
+      } catch {
+        alert('Неверный JSON. Проверь данные.');
+      }
+    };
+
+    document.getElementById('clearBtn').onclick = () => {
+      if (confirm('Удалить ВСЕ задачи на все дни?')) {
+        data = {};
+        save();
+        selected = null;
+        document.getElementById('selectedDateTitle').textContent = 'Выберите день';
+        document.getElementById('taskForm').style.display = 'none';
+        document.getElementById('stats').style.display = 'none';
+        document.getElementById('tasksList').innerHTML = '';
+        document.getElementById('dayMeta').textContent = '';
+      }
+    };
+
+    // Enter для добавления
+    document.getElementById('taskText').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('addTaskBtn').click();
+    });
+
+    // Старт
+    renderCalendar();
+    // Автовыбор сегодня
+    selectDay(toKey(new Date()));
+  </script>
+</body>
+</html>
